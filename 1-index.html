@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أرضية الاستوديو</title>
+<style>
+  :root{
+    --bg:#070a0e; --bg2:#0d141b; --ink:#e8eef5; --muted:#8fa1b3; --line:#1d2833;
+    --work:#f5b642; --wait:#7d8fa6; --done:#3ddc97; --unknown:#4a5563;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:radial-gradient(120% 90% at 50% 0%, #101922 0%, #0a1016 45%, #05080b 100%);
+    color:var(--ink);
+    font-family:"Segoe UI","Noto Sans Arabic",Tahoma,Arial,system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    padding:14px 12px 30px;
+  }
+  .wrap{max-width:1000px;margin:0 auto}
+  header{display:flex;flex-direction:column;gap:6px;margin:2px 2px 10px}
+  h1{font-size:22px;margin:0;letter-spacing:.2px}
+  .sub{margin:0;color:var(--muted);font-size:13px}
+  .meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px;font-size:12px;color:var(--muted)}
+  .meta button{
+    font:inherit;font-size:12px;color:var(--ink);background:#131c25;border:1px solid var(--line);
+    border-radius:999px;padding:4px 12px;cursor:pointer
+  }
+  .meta button:active{background:#1b2733}
+  .alert{
+    margin:10px 0;padding:12px 14px;border-radius:12px;font-size:13px;line-height:1.6;
+    background:#2a1216;border:1px solid #5d2530;color:#ffc9d1
+  }
+  .alert b{color:#fff}
+  .scene{max-width:1000px;margin:6px auto 4px}
+  .scene svg{width:100%;height:auto;display:block;overflow:visible}
+  .cards{display:grid;gap:10px;margin:14px auto 0;grid-template-columns:1fr}
+  @media(min-width:620px){.cards{grid-template-columns:1fr 1fr}}
+  @media(min-width:960px){.cards{grid-template-columns:repeat(3,1fr)}}
+  .card{background:#0e151d;border:1px solid var(--line);border-radius:14px;padding:11px 13px;display:flex;flex-direction:column;gap:5px}
+  .card .top{display:flex;align-items:center;gap:8px}
+  .card .dot{width:9px;height:9px;border-radius:50%;background:var(--unknown);flex:none}
+  .card h2{font-size:16px;margin:0;font-weight:700}
+  .card .state{margin-inline-start:auto;font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+  .card .role{margin:0;font-size:13px;color:var(--muted)}
+  .card .task{margin:0;font-size:14px;line-height:1.5;color:#cfdae6;min-height:1.4em}
+  .card.s-work .dot{background:var(--work);box-shadow:0 0 10px rgba(245,182,66,.55)}
+  .card.s-work .state{color:#ffd58a;border-color:#5a4318;background:#241a08}
+  .card.s-wait .dot{background:var(--wait)}
+  .card.s-wait .state{color:#b7c4d3;border-color:#2a3746;background:#131c25}
+  .card.s-done .dot{background:var(--done)}
+  .card.s-done .state{color:#9bf0c8;border-color:#1e5040;background:#0d211a}
+  .card.s-unknown .dot{background:var(--unknown)}
+  footer{max-width:1000px;margin:22px auto 0;font-size:12px;color:#63707e;line-height:1.7}
+  footer code{background:#111a22;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:#a8bacb;direction:ltr;display:inline-block}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>أرضية الاستوديو</h1>
+    <p class="sub">ستة فريق + المدير — الحالة بتتقرأ من <code style="direction:ltr">status.json</code> وقت الفتح</p>
+    <div class="meta">
+      <span id="updated">آخر تحديث: بنقرأ…</span>
+      <button id="refresh" type="button">حدّث الحالة</button>
+    </div>
+  </header>
+
+  <div id="alert" class="alert" hidden></div>
+
+  <div class="scene" id="scene"></div>
+
+  <section class="cards" id="cards" aria-label="حالة الفريق"></section>
+
+  <footer>
+    الحالة والأسماء بتتحدّث من <code>status.json</code> في نفس الريبو. الحالات: شغال / مستني / خلص.
+    لو الملف مش موجود أو فيه غلط، الصفحة بتقول كده ومش بتعرض حالة وهمية.
+  </footer>
+</div>
+
+<script>
+/* ============================================================
+   عدّل أسماء الفريق وأدواره من هنا (أو من status.json — الملف بياخد الأولوية)
+   ============================================================ */
+const TEAM = [
+  { id:"sif",   name:"سيف",  role:"القصة والسيناريو", side:"L", row:0 },
+  { id:"samah", name:"سماح", role:"الحوار",           side:"L", row:1 },
+  { id:"tarek", name:"طارق", role:"الصوت",            side:"L", row:2 },
+  { id:"mai",   name:"مي",   role:"الشخصيات والرسوم", side:"R", row:0 },
+  { id:"ezz",   name:"عز",   role:"المونتاج",         side:"R", row:1 },
+  { id:"nabil", name:"نبيل", role:"المراجعة",         side:"R", row:2 }
+];
+
+const STATE_CLASS = { "شغال":"s-work", "مستني":"s-wait", "خلص":"s-done" };
+const STATE_COLOR = { "شغال":"#f5b642", "مستني":"#7d8fa6", "خلص":"#3ddc97" };
+const UNKNOWN = "مفيش بيانات";
+
+/* ---------- isometric helpers ---------- */
+const U = 26, K = 0.72, ZU = 0.86;
+const P = (gx, gy, z=0) => [ (gx-gy)*U, (gx+gy)*U*K - z*U*ZU ];
+const pts = a => a.map(p => p[0].toFixed(1)+","+p[1].toFixed(1)).join(" ");
+const g = (inner, extra="") => `<g ${extra}>${inner}</g>`;
+function face(a, fill, extra=""){ return `<polygon points="${pts(a)}" fill="${fill}" ${extra}/>`; }
+function box(gx, gy, w, d, h, z0, c, extra=""){
+  const top = [P(gx,gy,z0+h), P(gx+w,gy,z0+h), P(gx+w,gy+d,z0+h), P(gx,gy+d,z0+h)];
+  const right = [P(gx+w,gy,z0+h), P(gx+w,gy+d,z0+h), P(gx+w,gy+d,z0), P(gx+w,gy,z0)];
+  const left  = [P(gx,gy+d,z0+h), P(gx+w,gy+d,z0+h), P(gx+w,gy+d,z0), P(gx,gy+d,z0)];
+  return g(face(right,c.r||c.side||"#1a222c") + face(left,c.l||c.side||"#121a23") + face(top,c.t||c.top||"#2a3644"), extra);
+}
+const esc = s => String(s==null?"":s).replace(/[&<>"]/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+
+/* ---------- desk positions on the floor ---------- */
+const DESK = { w:4, d:2.4, h:1.05 };
+function deskPos(side, row){
+  const gy0 = [4.4, 10.9, 17.4][row];
+  return side === "L" ? { gx:3.2, gy:gy0 } : { gx:gy0, gy:3.2 };
+}
+
+/* ---------- build the office ---------- */
+function buildScene(){
+  const W = 22, D = 22;
+  let out = "";
+
+  // floor
+  const floor = [P(0,0), P(W,0), P(W,D), P(0,D)];
+  out += face(floor, "#0f1720", 'stroke="#1b2836" stroke-width="1.5"');
+  // floor grid
+  let grid = "";
+  for(let i=1;i<W;i++){ grid += `<line x1="${P(i,0)[0]}" y1="${P(i,0)[1]}" x2="${P(i,D)[0]}" y2="${P(i,D)[1]}" stroke="#16212c" stroke-width="1"/>`; }
+  for(let j=1;j<D;j++){ grid += `<line x1="${P(0,j)[0]}" y1="${P(0,j)[1]}" x2="${P(W,j)[0]}" y2="${P(W,j)[1]}" stroke="#16212c" stroke-width="1"/>`; }
+  out += g(grid);
+
+  // back walls (two low panels along the far edges)
+  const wallH = 4.6;
+  out += box(0, -0.35, W, 0.35, wallH, 0, {t:"#1a2532", r:"#141d27", l:"#101720"});
+  out += box(-0.35, 0, 0.35, D, wallH, 0, {t:"#1a2532", r:"#111a24", l:"#0e161e"});
+
+  // meeting room (left back) + coffee corner (right back)
+  out += meetingRoom(7.0, 14.2);
+  out += coffeeCorner(13.6, 14.2);
+
+  // director's glass room, centre
+  out += directorRoom(7.2, 7.2, 6.4);
+
+  // six desks
+  TEAM.forEach(m => { out += deskUnit(m); });
+
+  // plants in the two side corners
+  out += plant(1.0, 1.0); out += plant(19.6, 19.6); out += entrance(17.0, 17.0);
+
+  return `<svg viewBox="0 0 1 1" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="مخطط أرضية الاستوديو من زاوية علوية">
+    <defs>
+      <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#8fd4ff" stop-opacity=".22"/>
+        <stop offset="100%" stop-color="#5aa8e0" stop-opacity=".08"/>
+      </linearGradient>
+      <radialGradient id="lampW"><stop offset="0%" stop-color="#f5b642" stop-opacity=".55"/><stop offset="100%" stop-color="#f5b642" stop-opacity="0"/></radialGradient>
+      <radialGradient id="lampN"><stop offset="0%" stop-color="#7d8fa6" stop-opacity=".35"/><stop offset="100%" stop-color="#7d8fa6" stop-opacity="0"/></radialGradient>
+      <radialGradient id="lampD"><stop offset="0%" stop-color="#3ddc97" stop-opacity=".5"/><stop offset="100%" stop-color="#3ddc97" stop-opacity="0"/></radialGradient>
+    </defs>
+    <g id="root">${out}</g>
+  </svg>`;
+}
+
+function meetingRoom(gx, gy){
+  const w = 4.6, d = 3.2;
+  let s = "";
+  s += face([P(gx,gy,.02), P(gx+w,gy,.02), P(gx+w,gy+d,.02), P(gx,gy+d,.02)], "#131e28", 'stroke="#1e2c3a" stroke-width="1"');
+  // table
+  s += box(gx+0.5, gy+0.8, 3.6, 1.7, 0.8, 0, {t:"#33404f", r:"#212c38", l:"#18222c"});
+  // chairs
+  s += box(gx+0.7, gy+2.7, 0.9, 0.9, 0.45, 0, {t:"#26313d", r:"#1a232c", l:"#141c24"});
+  s += box(gx+2.0, gy+2.7, 0.9, 0.9, 0.45, 0, {t:"#26313d", r:"#1a232c", l:"#141c24"});
+  s += box(gx+3.3, gy+2.7, 0.9, 0.9, 0.45, 0, {t:"#26313d", r:"#1a232c", l:"#141c24"});
+  const c = P(gx+w/2, gy+d+0.9);
+  s += `<text x="${c[0]}" y="${c[1]}" text-anchor="middle" font-size="19" fill="#7f93a6" font-family="inherit">قاعة الاجتماعات</text>`;
+  return s;
+}
+
+function coffeeCorner(gx, gy){
+  const w = 3.6, d = 2.2;
+  let s = "";
+  s += face([P(gx,gy,.02), P(gx+w,gy,.02), P(gx+w,gy+d,.02), P(gx,gy+d,.02)], "#131e28", 'stroke="#1e2c3a" stroke-width="1"');
+  s += box(gx+0.2, gy+0.2, 3.2, 1.0, 1.0, 0, {t:"#3a2b22", r:"#241a14", l:"#1a120e"});
+  // cups
+  s += box(gx+0.6, gy+0.35, 0.45, 0.45, 0.3, 1.0, {t:"#e6edf4", r:"#b9c6d2", l:"#a2b0bd"});
+  s += box(gx+1.5, gy+0.4, 0.4, 0.4, 0.28, 1.0, {t:"#e6edf4", r:"#b9c6d2", l:"#a2b0bd"});
+  // stool
+  s += box(gx+2.3, gy+1.5, 0.8, 0.8, 0.5, 0, {t:"#26313d", r:"#1a232c", l:"#141c24"});
+  const c = P(gx+w/2, gy+d+0.95);
+  s += `<text x="${c[0]}" y="${c[1]}" text-anchor="middle" font-size="19" fill="#7f93a6" font-family="inherit">ركن القهوة</text>`;
+  return s;
+}
+
+function directorRoom(gx, gy, size){
+  const h = 3.1, w = size, d = size;
+  let s = "";
+  // floor of the room
+  s += face([P(gx,gy,.03), P(gx+w,gy,.03), P(gx+w,gy+d,.03), P(gx,gy+d,.03)], "#16232f", 'stroke="#25455c" stroke-width="1.5"');
+  // desk inside
+  s += box(gx+1.6, gy+1.4, 3.4, 1.6, 1.0, 0, {t:"#3b4a5b", r:"#243040", l:"#1a232f"});
+  s += box(gx+2.1, gy+1.6, 1.7, 0.8, 0.4, 1.0, {t:"#123244", r:"#0d2431", l:"#0a1c26"});
+  s += box(gx+1.9, gy+3.4, 1.3, 1.2, 0.5, 0, {t:"#2b3644", r:"#1b2430", l:"#141c26"});
+  // glass walls
+  const glass = {t:"rgba(150,215,255,.05)", r:"rgba(120,190,240,.10)", l:"rgba(110,175,225,.08)"};
+  s += `<g stroke="#7ec8f5" stroke-width="1.5" stroke-opacity=".7" fill-opacity=".35" fill="url(#glass)">`;
+  s += `<polygon points="${pts([P(gx,gy+d,h), P(gx+w,gy+d,h), P(gx+w,gy+d,0), P(gx,gy+d,0)])}"/>`;
+  s += `<polygon points="${pts([P(gx+w,gy,h), P(gx+w,gy+d,h), P(gx+w,gy+d,0), P(gx+w,gy,0)])}"/>`;
+  s += `<polygon points="${pts([P(gx,gy,h), P(gx+w,gy,h), P(gx+w,gy+d,h), P(gx,gy+d,h)])}"/>`;
+  s += `</g>`;
+  // roof glare
+  s += `<line x1="${P(gx+0.6,gy+0.6,h)[0]}" y1="${P(gx+0.6,gy+0.6,h)[1]}" x2="${P(gx+2.2,gy+2.2,h)[0]}" y2="${P(gx+2.2,gy+2.2,h)[1]}" stroke="#bfe6ff" stroke-opacity=".28" stroke-width="1.4"/>`;
+  // label
+  const c = P(gx+w/2, gy+d+1.0);
+  s += `<text x="${c[0]}" y="${c[1]}" text-anchor="middle" font-size="23" font-weight="700" fill="#bfe6ff" font-family="inherit">المدير</text>`;
+  return s;
+}
+
+function plant(gx, gy){
+  return box(gx, gy, 0.8, 0.8, 0.5, 0, {t:"#1e3a2b", r:"#16281f", l:"#122019"})
+       + box(gx+0.1, gy+0.1, 0.6, 0.6, 0.9, 0.5, {t:"#2f6b4a", r:"#1f4a33", l:"#183a28"});
+}
+
+function deskUnit(m){
+  const p = deskPos(m.side, m.row);
+  const {gx, gy} = p;
+  const id = m.id;
+  const H = DESK.h;
+  let s = `<g id="desk-${id}">`;
+  s += face([P(gx+0.15,gy+0.25,.01), P(gx+DESK.w+0.35,gy+0.25,.01), P(gx+DESK.w+0.35,gy+DESK.d+1.2,.01), P(gx+0.15,gy+DESK.d+1.2,.01)], "rgba(0,0,0,.34)");
+  // desk
+  s += box(gx, gy, DESK.w, DESK.d, H, 0, {t:"#2f3d4d", r:"#1e2833", l:"#161e27"});
+  s += `<polyline points="${pts([P(gx,gy,H),P(gx+DESK.w,gy,H),P(gx+DESK.w,gy+DESK.d,H)])}" fill="none" stroke="#6d87a3" stroke-width="1.1" stroke-opacity=".55"/>`;
+  // laptop base
+  s += box(gx+0.75, gy+1.0, 2.1, 1.15, 0.13, H, {t:"#4c5c72", r:"#333e4b", l:"#28313a"});
+  // laptop screen, facing the chair
+  const zt = H + 0.13 + 1.5, zb = H + 0.13;
+  const sc = [P(gx+0.75,gy+0.94,zt), P(gx+2.85,gy+0.94,zt), P(gx+2.85,gy+0.94,zb), P(gx+0.75,gy+0.94,zb)];
+  s += `<polygon id="screen-${id}" points="${pts(sc)}" fill="#1b3f52" stroke="#5c8ba8" stroke-width="1"/>`;
+  s += `<polygon points="${pts([P(gx+0.75,gy+0.94,zt), P(gx+2.85,gy+0.94,zt), P(gx+2.85,gy+1.02,zt), P(gx+0.75,gy+1.02,zt)])}" fill="#26313d"/>`;
+  s += box(gx+3.25, gy+1.55, 0.45, 0.45, 0.32, H, {t:"#a8734d", r:"#7c5136", l:"#6b452e"});
+  s += face([P(gx+0.35,gy+2.0,H+0.02), P(gx+1.25,gy+2.0,H+0.02), P(gx+1.25,gy+2.35,H+0.02), P(gx+0.35,gy+2.35,H+0.02)], "#cfd9e2");
+  // state lamp
+  s += `<g id="lamp-${id}">` + box(gx+3.15, gy+0.35, 0.62, 0.62, 0.36, H, {t:"#4a5563", r:"#2b333d", l:"#20272f"}) + `</g>`;
+  const lp = P(gx+3.46, gy+0.66, H+0.45);
+  s += `<circle id="glow-${id}" cx="${lp[0].toFixed(1)}" cy="${lp[1].toFixed(1)}" r="30" fill="url(#lampN)" opacity="0"/>`;
+  // chair
+  s += box(gx+1.25, gy+3.05, 1.5, 1.25, 0.45, 0, {t:"#33414f", r:"#222c37", l:"#1a222b"});
+  s += box(gx+1.25, gy+4.0, 1.5, 0.38, 1.15, 0, {t:"#3a4a5c", r:"#232d38", l:"#1b232c"});
+  // floating tag
+  const dc = P(gx+DESK.w/2, gy+DESK.d/2, H);
+  const offX = (m.side === "L" ? -196 : 196);
+  const tx = dc[0] + offX, ty = dc[1] - 4;
+  s += `<g id="tag-${id}" transform="translate(${tx.toFixed(1)},${ty.toFixed(1)})">
+      <line x1="${(-offX*0.68).toFixed(1)}" y1="-2" x2="${(offX*0.22).toFixed(1)}" y2="8" stroke="#31424f" stroke-width="1.4"/>
+      <rect x="-110" y="-46" width="220" height="86" rx="11" fill="rgba(8,13,18,.92)" stroke="#2a3a4a" stroke-width="1.6" id="tagbox-${id}"/>
+      <text x="0" y="-14" text-anchor="middle" font-size="37" font-weight="700" fill="#eef4fa" font-family="inherit" id="tname-${id}">${esc(m.name)}</text>
+      <text x="0" y="11" text-anchor="middle" font-size="20" fill="#94a7b9" font-family="inherit" id="trole-${id}">${esc(m.role)}</text>
+      <text x="0" y="34" text-anchor="middle" font-size="17" fill="#7d8fa6" font-family="inherit" id="tstate-${id}">—</text>
+    </g>`;
+  s += `</g>`;
+  return s;
+}
+
+function entrance(gx, gy){
+  const w = 4.2;
+  let s = face([P(gx,gy,.02), P(gx+w,gy,.02), P(gx+w,gy+w,.02), P(gx,gy+w,.02)], "#13202b", 'stroke="#22333f" stroke-width="1.2"');
+  const c = P(gx+w/2, gy+w+0.6);
+  s += `<text x="${c[0].toFixed(1)}" y="${c[1].toFixed(1)}" text-anchor="middle" font-size="19" fill="#7f93a6" font-family="inherit">المدخل</text>`;
+  return s;
+}
+
+/* ---------- data ---------- */
+const sceneEl = document.getElementById("scene");
+const cardsEl = document.getElementById("cards");
+const alertEl = document.getElementById("alert");
+const updatedEl = document.getElementById("updated");
+
+function renderCards(rows){
+  cardsEl.innerHTML = rows.map(r => {
+    const cls = STATE_CLASS[r.state] || "s-unknown";
+    return `<article class="card ${cls}">
+      <div class="top"><span class="dot"></span><h2>${esc(r.name)}</h2><span class="state">${esc(r.state || UNKNOWN)}</span></div>
+      <p class="role">${esc(r.role)}</p>
+      <p class="task">${esc(r.task || "—")}</p>
+    </article>`;
+  }).join("");
+}
+
+function paintDesk(m, row){
+  const name = (row && row.name) || m.name;
+  const role = (row && row.role) || m.role;
+  const state = row ? (row.state || "") : "";
+  const task = row ? (row.task || "") : "";
+  const col = STATE_COLOR[state] || "#4a5563";
+  const tname = document.getElementById("tname-"+m.id);
+  const trole = document.getElementById("trole-"+m.id);
+  const tstate = document.getElementById("tstate-"+m.id);
+  const boxEl = document.getElementById("tagbox-"+m.id);
+  const glow = document.getElementById("glow-"+m.id);
+  if(tname) tname.textContent = name;
+  if(trole) trole.textContent = role;
+  if(tstate){
+    tstate.textContent = row ? (state ? state + (task ? " · " + task : "") : UNKNOWN) : "الحالة مش معروفة";
+    tstate.setAttribute("fill", row && state ? col : "#7d8fa6");
+  }
+  if(boxEl) boxEl.setAttribute("stroke", row && state ? col : "#2a3a4a");
+  if(glow){
+    const grad = state === "شغال" ? "url(#lampW)" : state === "خلص" ? "url(#lampD)" : "url(#lampN)";
+    glow.setAttribute("fill", grad);
+    glow.setAttribute("opacity", state === "شغال" ? "0.9" : state === "خلص" ? "0.75" : "0.35");
+  }
+  const lamp = document.querySelector(`#lamp-${m.id} polygon`);
+  if(lamp) lamp.setAttribute("fill", col);
+}
+
+function fallbackRows(){
+  return TEAM.map(m => ({ id:m.id, name:m.name, role:m.role, state:"", task:"" }));
+}
+
+async function load(){
+  alertEl.hidden = true;
+  let data = null, problem = "";
+  try{
+    const res = await fetch("status.json?t=" + Date.now(), { cache:"no-store" });
+    if(!res.ok){ problem = `ملف الحالة status.json مش موجود أو مش بيرد (كود ${res.status}).`; }
+    else{
+      const text = await res.text();
+      try{ data = JSON.parse(text); }
+      catch(e){ problem = "ملف status.json فيه غلط في الصيغة (JSON مش سليم)، فمش قادرين نقرا الحالة."; }
+    }
+  }catch(e){
+    problem = "مش قادر أحمّل ملف الحالة status.json من الريبو.";
+  }
+
+  const byId = {};
+  if(data && Array.isArray(data.agents)){
+    data.agents.forEach(a => { if(a && a.id) byId[a.id] = a; });
+  }
+
+  if(problem){
+    alertEl.hidden = false;
+    alertEl.innerHTML = `<b>الحالة مش معروفة دلوقتي.</b> ${esc(problem)} الأسماء والأدوار معروضة من الصفحة نفسها، لكن مفيش حالة حقيقية بتظهر لحد ما الملف يرجع.`;
+  } else if(data && !Array.isArray(data.agents)){
+    alertEl.hidden = false;
+    alertEl.innerHTML = `<b>الحالة مش معروفة دلوقتي.</b> الملف موجود بس مفيش فيه لستة <code>agents</code>.`;
+  }
+
+  const rows = TEAM.map(m => {
+    const a = byId[m.id] || null;
+    return {
+      id: m.id,
+      name: (a && a.name) || m.name,
+      role: (a && a.role) || m.role,
+      state: a ? (a.state || "") : "",
+      task: a ? (a.task || "") : "",
+      missing: !a
+    };
+  });
+
+  // warn about agents present in JSON but missing a desk, and desks missing data
+  const missingDesk = rows.filter(r => !r.state && !problem);
+  if(!problem && missingDesk.length){
+    alertEl.hidden = false;
+    alertEl.innerHTML = `<b>فيه ${missingDesk.length} من الفريق مالهمش حالة في status.json.</b> المقاعد دي بتظهر بـ «${UNKNOWN}» لحد ما تتكتب.`;
+  }
+
+  rows.forEach(r => paintDesk(TEAM.find(t => t.id === r.id), r));
+  renderCards(rows);
+
+  if(data && data.updated){
+    const d = new Date(data.updated);
+    updatedEl.textContent = isNaN(d) ? ("آخر تحديث: " + data.updated)
+      : "آخر تحديث: " + new Intl.DateTimeFormat("ar-EG", { timeZone:"Africa/Cairo", dateStyle:"medium", timeStyle:"short" }).format(d);
+  } else {
+    updatedEl.textContent = "آخر تحديث: مش معروف";
+  }
+}
+
+sceneEl.innerHTML = buildScene();
+// fit the viewBox to the drawing
+(function fit(){
+  const svg = sceneEl.querySelector("svg");
+  const root = svg.querySelector("#root");
+  const b = root.getBBox();
+  const pad = 16;
+  svg.setAttribute("viewBox", `${(b.x-pad).toFixed(0)} ${(b.y-pad).toFixed(0)} ${(b.width+pad*2).toFixed(0)} ${(b.height+pad*2).toFixed(0)}`);
+})();
+renderCards(fallbackRows().map(r => ({...r, state:"", task:""})));
+load();
+document.getElementById("refresh").addEventListener("click", load);
+</script>
+</body>
+</html>
