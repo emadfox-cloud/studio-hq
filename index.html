@@ -47,6 +47,9 @@
   .card .task{margin:0;font-size:14px;line-height:1.5;color:#cfdae6;min-height:1.4em}
   .card .task span{display:block}
   .card .task span+span{margin-top:2px;color:#a9b9c9}
+  .card .task span.blocking{font-weight:700;color:#f3f7fb}
+  .card .task span.blocking::before{content:"◆ ";font-size:11px;color:#ff8a5c}
+  .card .task span.blocking+span{margin-top:4px}
   .card.s-work .dot{background:var(--work);box-shadow:0 0 10px rgba(245,182,66,.55)}
   .card.s-work .state{color:#ffd58a;border-color:#5a4318;background:#241a08}
   .card.s-wait .dot{background:var(--wait)}
@@ -79,7 +82,7 @@
   <section class="cards" id="cards" aria-label="حالة الفريق"></section>
 
   <footer>
-    الحالة والأسماء بتتحدّث من <code>status.json</code> في نفس الريبو. الحالات: شغال / مستني / خلص / مراجعة.
+    الحالة والأسماء بتتحدّث من <code>status.json</code> في نفس الريبو. الحالات: شغال / مستني / خلص / مراجعة. وعلامة ◆ على الشغلة اللي باقي الفريق مستنيها.
     لو الملف مش موجود أو فيه غلط، الصفحة بتقول كده ومش بتعرض حالة وهمية.
   </footer>
 </div>
@@ -286,11 +289,11 @@ const updatedEl = document.getElementById("updated");
 function renderCards(rows){
   cardsEl.innerHTML = rows.map(r => {
     const cls = STATE_CLASS[r.state] || "s-unknown";
-    const jobs = (r.tasks && r.tasks.length) ? r.tasks : (r.task ? [r.task] : []);
+    const jobs = (r.tasks && r.tasks.length) ? r.tasks : (r.task ? [{ text:r.task, blocking:false }] : []);
     return `<article class="card ${cls}">
       <div class="top"><span class="dot"></span><h2>${esc(r.name)}</h2><span class="state">${esc(r.state || UNKNOWN)}</span></div>
       <p class="role">${esc(r.role)}</p>
-      <p class="task">${jobs.length ? jobs.map(j=>`<span>${esc(j)}</span>`).join("") : "—"}</p>
+      <p class="task">${jobs.length ? jobs.map(j=>`<span class="${j.blocking ? "blocking" : ""}">${esc(j.text)}</span>`).join("") : "—"}</p>
     </article>`;
   }).join("");
 }
@@ -299,7 +302,8 @@ function paintDesk(m, row){
   const name = (row && row.name) || m.name;
   const role = (row && row.role) || m.role;
   const state = row ? (row.state || "") : "";
-  const jobs = row && row.tasks && row.tasks.length ? row.tasks : (row && row.task ? [row.task] : []);
+  const jobs = (row && row.tasks) ? row.tasks : [];
+  const j0 = jobs[0] || null, j1 = jobs[1] || null;
   const col = STATE_COLOR[state] || "#4a5563";
   const tname = document.getElementById("tname-"+m.id);
   const trole = document.getElementById("trole-"+m.id);
@@ -311,13 +315,24 @@ function paintDesk(m, row){
   const t2 = document.getElementById("ttask2-"+m.id);
   const has2 = jobs.length > 1;
   if(tstate){
-    tstate.textContent = row ? (state ? state + (jobs[0] ? " · " + jobs[0] : "") : UNKNOWN) : "الحالة مش معروفة";
+    tstate.textContent = row ? (state ? state + (j0 ? " · " + (j0.blocking ? "◆ " : "") + j0.text : "") : UNKNOWN) : "الحالة مش معروفة";
     tstate.setAttribute("fill", row && state ? col : "#7d8fa6");
+    tstate.setAttribute("font-weight", j0 && j0.blocking ? "700" : "400");
   }
-  if(t2){ t2.textContent = has2 ? jobs[1] : ""; t2.style.display = has2 ? "" : "none"; }
+  if(t2){
+    t2.textContent = j1 ? ((j1.blocking ? "◆ " : "") + j1.text) : "";
+    t2.style.display = has2 ? "" : "none";
+    t2.setAttribute("font-weight", j1 && j1.blocking ? "700" : "400");
+    t2.setAttribute("fill", j1 && j1.blocking ? "#eef4fa" : "#8fa1b3");
+  }
   if(boxEl){
     boxEl.setAttribute("stroke", row && state ? col : "#2a3a4a");
     boxEl.setAttribute("height", has2 ? "108" : "86");
+    const wS = tstate && tstate.textContent ? tstate.textContent.length * 8.0 : 0;
+    const wT = t2 && t2.textContent ? t2.textContent.length * 7.2 : 0;
+    const w = Math.max(220, Math.max(wS, wT) + 26);
+    boxEl.setAttribute("width", w.toFixed(0));
+    boxEl.setAttribute("x", (-w / 2).toFixed(0));
   }
   if(glow){
     const grad = state === "شغال" ? "url(#lampW)" : state === "خلص" ? "url(#lampD)" : "url(#lampN)";
@@ -326,6 +341,15 @@ function paintDesk(m, row){
   }
   const lamp = document.querySelector(`#lamp-${m.id} polygon`);
   if(lamp) lamp.setAttribute("fill", col);
+}
+
+function normJobs(a){
+  if(!a) return [];
+  if(Array.isArray(a.tasks)) return a.tasks.map(t => typeof t === "string"
+      ? { text:t, blocking:false }
+      : { text:(t && t.text) || "", blocking:!!(t && t.blocking) })
+    .filter(t => t.text);
+  return a.task ? [{ text:a.task, blocking:false }] : [];
 }
 
 function fallbackRows(){
@@ -367,8 +391,7 @@ async function load(){
       name: (a && a.name) || m.name,
       role: (a && a.role) || m.role,
       state: a ? (a.state || "") : "",
-      task: a ? (a.task || (Array.isArray(a.tasks) ? (a.tasks[0] || "") : "")) : "",
-      tasks: a ? (Array.isArray(a.tasks) ? a.tasks.filter(Boolean) : (a.task ? [a.task] : [])) : [],
+      tasks: normJobs(a),
       missing: !a
     };
   });
