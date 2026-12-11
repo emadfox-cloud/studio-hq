@@ -50,7 +50,6 @@
   .card .task span.blocking{font-weight:700;color:#f3f7fb}
   .card .task span.blocking::before{content:"◆ ";font-size:11px;color:#ff8a5c}
   .card .task span.blocking+span{margin-top:4px}
-  .card .note{margin:4px 0 0;font-size:12.5px;line-height:1.5;color:#d9c39a;border-inline-start:2px solid #6b5a3a;padding-inline-start:8px}
   .card.s-work .dot{background:var(--work);box-shadow:0 0 10px rgba(245,182,66,.55)}
   .card.s-work .state{color:#ffd58a;border-color:#5a4318;background:#241a08}
   .card.s-wait .dot{background:var(--wait)}
@@ -83,7 +82,7 @@
   <section class="cards" id="cards" aria-label="حالة الفريق"></section>
 
   <footer>
-    الحالة والأسماء بتتحدّث من <code>status.json</code> في نفس الريبو. الحالات: شغال / مستني / خلص / مراجعة. علامة ◆ على الشغلة اللي باقي الفريق مستنيها، والملاحظات (ملاحظة:) بترجع تتحسب بعد المراجعة.
+    الحالة والأسماء بتتحدّث من <code>status.json</code> في نفس الريبو. الحالات: شغال / مستني / خلص / مراجعة. علامة ◆ على الشغلة اللي باقي الفريق مستنيها.
     لو الملف مش موجود أو فيه غلط، الصفحة بتقول كده ومش بتعرض حالة وهمية.
   </footer>
 </div>
@@ -268,7 +267,6 @@ function deskUnit(m){
       <text x="0" y="11" text-anchor="middle" font-size="20" fill="#94a7b9" font-family="inherit" id="trole-${id}">${esc(m.role)}</text>
       <text x="0" y="34" text-anchor="middle" font-size="17" fill="#7d8fa6" font-family="inherit" id="tstate-${id}">—</text>
       <text x="0" y="56" text-anchor="middle" font-size="15" fill="#8fa1b3" font-family="inherit" id="ttask2-${id}" style="display:none">—</text>
-      <text x="0" y="78" text-anchor="middle" font-size="15" fill="#d9c39a" font-family="inherit" id="tnote-${id}" style="display:none">—</text>
     </g>`;
   s += `</g>`;
   return s;
@@ -296,7 +294,6 @@ function renderCards(rows){
       <div class="top"><span class="dot"></span><h2>${esc(r.name)}</h2><span class="state">${esc(r.state || UNKNOWN)}</span></div>
       <p class="role">${esc(r.role)}</p>
       <p class="task">${jobs.length ? jobs.map(j=>`<span class="${j.blocking ? "blocking" : ""}">${esc(j.text)}</span>`).join("") : "—"}</p>
-      ${r.note ? `<p class="note">${esc(r.note)}</p>` : ""}
     </article>`;
   }).join("");
 }
@@ -316,9 +313,6 @@ function paintDesk(m, row){
   if(tname) tname.textContent = name;
   if(trole) trole.textContent = role;
   const t2 = document.getElementById("ttask2-"+m.id);
-  const tnote = document.getElementById("tnote-"+m.id);
-  const noteText = row ? (row.note || "") : "";
-  const hasNote = !!noteText;
   const has2 = jobs.length > 1;
   if(tstate){
     tstate.textContent = row ? (state ? state + (j0 ? " · " + (j0.blocking ? "◆ " : "") + j0.text : "") : UNKNOWN) : "الحالة مش معروفة";
@@ -330,11 +324,6 @@ function paintDesk(m, row){
     t2.style.display = has2 ? "" : "none";
     t2.setAttribute("font-weight", j1 && j1.blocking ? "700" : "400");
     t2.setAttribute("fill", j1 && j1.blocking ? "#eef4fa" : "#8fa1b3");
-  }
-  if(tnote){
-    tnote.textContent = hasNote ? noteText : "";
-    tnote.style.display = hasNote ? "" : "none";
-    tnote.setAttribute("y", has2 ? "78" : "56");
   }
   if(boxEl){
     const fit = (el, base, maxW) => {
@@ -352,10 +341,9 @@ function paintDesk(m, row){
     const wRole = fit(trole, 20, 296);
     const wState = fit(tstate, 17, 296);
     const wT2 = fit(t2, 15, 296);
-    const wNote = fit(tnote, 15, 296);
     boxEl.setAttribute("stroke", row && state ? col : "#2a3a4a");
-    boxEl.setAttribute("height", 86 + (has2 ? 22 : 0) + (hasNote ? 28 : 0));
-    const w = Math.max(220, Math.max(wName, wRole, wState, wT2, wNote) + 28);
+    boxEl.setAttribute("height", 86 + (has2 ? 22 : 0));
+    const w = Math.max(220, Math.max(wName, wRole, wState, wT2) + 28);
     boxEl.setAttribute("width", w.toFixed(0));
     boxEl.setAttribute("x", (-w / 2).toFixed(0));
   }
@@ -417,7 +405,6 @@ async function load(){
       role: (a && a.role) || m.role,
       state: a ? (a.state || "") : "",
       tasks: normJobs(a),
-      note: a ? (a.note || "") : "",
       missing: !a
     };
   });
