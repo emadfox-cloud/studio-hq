@@ -7,7 +7,7 @@
 <style>
   :root{
     --bg:#070a0e; --bg2:#0d141b; --ink:#e8eef5; --muted:#8fa1b3; --line:#1d2833;
-    --work:#f5b642; --wait:#7d8fa6; --done:#3ddc97; --unknown:#4a5563;
+    --work:#f5b642; --wait:#7d8fa6; --done:#3ddc97; --review:#a78bfa; --unknown:#4a5563;
   }
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
@@ -45,12 +45,16 @@
   .card .state{margin-inline-start:auto;font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
   .card .role{margin:0;font-size:13px;color:var(--muted)}
   .card .task{margin:0;font-size:14px;line-height:1.5;color:#cfdae6;min-height:1.4em}
+  .card .task span{display:block}
+  .card .task span+span{margin-top:2px;color:#a9b9c9}
   .card.s-work .dot{background:var(--work);box-shadow:0 0 10px rgba(245,182,66,.55)}
   .card.s-work .state{color:#ffd58a;border-color:#5a4318;background:#241a08}
   .card.s-wait .dot{background:var(--wait)}
   .card.s-wait .state{color:#b7c4d3;border-color:#2a3746;background:#131c25}
   .card.s-done .dot{background:var(--done)}
   .card.s-done .state{color:#9bf0c8;border-color:#1e5040;background:#0d211a}
+  .card.s-review .dot{background:var(--review);box-shadow:0 0 10px rgba(167,139,250,.5)}
+  .card.s-review .state{color:#d6c8ff;border-color:#3d3358;background:#1b1630}
   .card.s-unknown .dot{background:var(--unknown)}
   footer{max-width:1000px;margin:22px auto 0;font-size:12px;color:#63707e;line-height:1.7}
   footer code{background:#111a22;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:#a8bacb;direction:ltr;display:inline-block}
@@ -75,7 +79,7 @@
   <section class="cards" id="cards" aria-label="حالة الفريق"></section>
 
   <footer>
-    الحالة والأسماء بتتحدّث من <code>status.json</code> في نفس الريبو. الحالات: شغال / مستني / خلص.
+    الحالة والأسماء بتتحدّث من <code>status.json</code> في نفس الريبو. الحالات: شغال / مستني / خلص / مراجعة.
     لو الملف مش موجود أو فيه غلط، الصفحة بتقول كده ومش بتعرض حالة وهمية.
   </footer>
 </div>
@@ -93,8 +97,8 @@ const TEAM = [
   { id:"nabil", name:"نبيل", role:"المراجعة",         side:"R", row:2 }
 ];
 
-const STATE_CLASS = { "شغال":"s-work", "مستني":"s-wait", "خلص":"s-done" };
-const STATE_COLOR = { "شغال":"#f5b642", "مستني":"#7d8fa6", "خلص":"#3ddc97" };
+const STATE_CLASS = { "شغال":"s-work", "مستني":"s-wait", "خلص":"s-done", "مراجعة":"s-review" };
+const STATE_COLOR = { "شغال":"#f5b642", "مستني":"#7d8fa6", "خلص":"#3ddc97", "مراجعة":"#a78bfa" };
 const UNKNOWN = "مفيش بيانات";
 
 /* ---------- isometric helpers ---------- */
@@ -259,6 +263,7 @@ function deskUnit(m){
       <text x="0" y="-14" text-anchor="middle" font-size="37" font-weight="700" fill="#eef4fa" font-family="inherit" id="tname-${id}">${esc(m.name)}</text>
       <text x="0" y="11" text-anchor="middle" font-size="20" fill="#94a7b9" font-family="inherit" id="trole-${id}">${esc(m.role)}</text>
       <text x="0" y="34" text-anchor="middle" font-size="17" fill="#7d8fa6" font-family="inherit" id="tstate-${id}">—</text>
+      <text x="0" y="56" text-anchor="middle" font-size="15" fill="#8fa1b3" font-family="inherit" id="ttask2-${id}" style="display:none">—</text>
     </g>`;
   s += `</g>`;
   return s;
@@ -281,10 +286,11 @@ const updatedEl = document.getElementById("updated");
 function renderCards(rows){
   cardsEl.innerHTML = rows.map(r => {
     const cls = STATE_CLASS[r.state] || "s-unknown";
+    const jobs = (r.tasks && r.tasks.length) ? r.tasks : (r.task ? [r.task] : []);
     return `<article class="card ${cls}">
       <div class="top"><span class="dot"></span><h2>${esc(r.name)}</h2><span class="state">${esc(r.state || UNKNOWN)}</span></div>
       <p class="role">${esc(r.role)}</p>
-      <p class="task">${esc(r.task || "—")}</p>
+      <p class="task">${jobs.length ? jobs.map(j=>`<span>${esc(j)}</span>`).join("") : "—"}</p>
     </article>`;
   }).join("");
 }
@@ -293,7 +299,7 @@ function paintDesk(m, row){
   const name = (row && row.name) || m.name;
   const role = (row && row.role) || m.role;
   const state = row ? (row.state || "") : "";
-  const task = row ? (row.task || "") : "";
+  const jobs = row && row.tasks && row.tasks.length ? row.tasks : (row && row.task ? [row.task] : []);
   const col = STATE_COLOR[state] || "#4a5563";
   const tname = document.getElementById("tname-"+m.id);
   const trole = document.getElementById("trole-"+m.id);
@@ -302,11 +308,17 @@ function paintDesk(m, row){
   const glow = document.getElementById("glow-"+m.id);
   if(tname) tname.textContent = name;
   if(trole) trole.textContent = role;
+  const t2 = document.getElementById("ttask2-"+m.id);
+  const has2 = jobs.length > 1;
   if(tstate){
-    tstate.textContent = row ? (state ? state + (task ? " · " + task : "") : UNKNOWN) : "الحالة مش معروفة";
+    tstate.textContent = row ? (state ? state + (jobs[0] ? " · " + jobs[0] : "") : UNKNOWN) : "الحالة مش معروفة";
     tstate.setAttribute("fill", row && state ? col : "#7d8fa6");
   }
-  if(boxEl) boxEl.setAttribute("stroke", row && state ? col : "#2a3a4a");
+  if(t2){ t2.textContent = has2 ? jobs[1] : ""; t2.style.display = has2 ? "" : "none"; }
+  if(boxEl){
+    boxEl.setAttribute("stroke", row && state ? col : "#2a3a4a");
+    boxEl.setAttribute("height", has2 ? "108" : "86");
+  }
   if(glow){
     const grad = state === "شغال" ? "url(#lampW)" : state === "خلص" ? "url(#lampD)" : "url(#lampN)";
     glow.setAttribute("fill", grad);
@@ -355,7 +367,8 @@ async function load(){
       name: (a && a.name) || m.name,
       role: (a && a.role) || m.role,
       state: a ? (a.state || "") : "",
-      task: a ? (a.task || "") : "",
+      task: a ? (a.task || (Array.isArray(a.tasks) ? (a.tasks[0] || "") : "")) : "",
+      tasks: a ? (Array.isArray(a.tasks) ? a.tasks.filter(Boolean) : (a.task ? [a.task] : [])) : [],
       missing: !a
     };
   });
